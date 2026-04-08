@@ -4,7 +4,22 @@
       "Bash(rm /c/Users/along/Documents/claude/LeHiveManagement/apps/web/pnpm-workspace.yaml)",
       "Bash(rm /c/Users/along/Documents/claude/LeHiveManagement/apps/web/pnpm-lock.yaml)",
       "Bash(git add:*)",
-      "Bash(git commit -m ':*)"
+      "Bash(git commit -m ':*)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(supabase --version)",
+      "Bash(npm install:*)",
+      "Bash(winget install:*)",
+      "Bash(scoop install:*)",
+      "Bash(mkdir -p /tmp/supabase-cli)",
+      "Bash(tar -xzf /tmp/supabase.tar.gz -C /tmp/supabase-cli)",
+      "Read(//tmp/**)",
+      "Bash(mkdir -p ~/bin)",
+      "Bash(cp /tmp/supabase-cli/supabase.exe ~/bin/supabase.exe)",
+      "Bash(export PATH=\"$HOME/bin:$PATH\")",
+      "Bash(~/bin/supabase.exe --version)",
+      "Bash(chmod +x ~/bin/supabase.exe)",
+      "Bash(cmd.exe:*)",
+      "Bash(node:*)"
     ]
   }
 }
