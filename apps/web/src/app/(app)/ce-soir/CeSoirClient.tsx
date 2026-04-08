@@ -75,6 +75,8 @@ export default function CeSoirClient({
       .on('postgres_changes', { event: '*', schema: 'public', table: 'task_completions', filter: `shift_date=eq.${today}` }, () => window.location.reload())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'reservations', filter: `date=eq.${today}` }, () => window.location.reload())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `date=eq.${today}` }, () => window.location.reload())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, () => window.location.reload())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'one_off_tasks' }, () => window.location.reload())
       .subscribe()
     return () => { supabase.removeChannel(channel) }
   }, [today]) // eslint-disable-line react-hooks/exhaustive-deps
