@@ -20,7 +20,7 @@ const NAV_ITEMS = [
   { href: '/ce-soir', label: 'Ce Soir', icon: Moon, roles: ['patron', 'responsable', 'staff'] },
   { href: '/planning', label: 'Planning', icon: CalendarDays, roles: ['patron', 'responsable', 'staff'] },
   { href: '/reservations', label: 'Résas', icon: ClipboardList, roles: ['patron', 'responsable', 'staff'] },
-  { href: '/stocks', label: 'Stocks', icon: PackageOpen, roles: ['patron', 'responsable'] },
+  { href: '/stocks', label: 'Stocks', icon: PackageOpen, roles: ['patron', 'responsable', 'staff'] },
   { href: '/staff', label: 'Équipe', icon: Users, roles: ['patron'] },
 ]
 

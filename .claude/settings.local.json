@@ -23,7 +23,8 @@
       "Bash(pnpm add:*)",
       "Bash(pnpm build:*)",
       "WebFetch(domain:github.com)",
-      "Bash(pnpm dlx:*)"
+      "Bash(pnpm dlx:*)",
+      "Bash(git commit -m 'Show Stocks in nav for all roles including staff:*)"
     ]
   }
 }
