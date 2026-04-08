@@ -6,8 +6,9 @@ import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   CalendarDays,
-  ClipboardList,
   ClipboardCheck,
+  ClipboardList,
+  LayoutDashboard,
   LogOut,
   Moon,
   PackageOpen,
@@ -18,6 +19,7 @@ import { useAuth } from './AuthProvider'
 import { cn } from '@/lib/utils'
 
 const NAV_ITEMS = [
+  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['patron'] },
   { href: '/ce-soir', label: 'Ce Soir', icon: Moon, roles: ['patron', 'responsable', 'staff'] },
   { href: '/planning', label: 'Planning', icon: CalendarDays, roles: ['patron', 'responsable', 'staff'] },
   { href: '/reservations', label: 'Résas', icon: ClipboardList, roles: ['patron', 'responsable', 'staff'] },

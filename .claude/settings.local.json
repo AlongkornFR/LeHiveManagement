@@ -25,7 +25,8 @@
       "WebFetch(domain:github.com)",
       "Bash(pnpm dlx:*)",
       "Bash(git commit -m 'Show Stocks in nav for all roles including staff:*)",
-      "Bash(git commit -m 'Add Debrief to navbar for all roles:*)"
+      "Bash(git commit -m 'Add Debrief to navbar for all roles:*)",
+      "Bash(git commit -m 'Add patron Dashboard placeholder + nav link:*)"
     ]
   }
 }
