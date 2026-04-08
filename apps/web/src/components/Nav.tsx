@@ -10,6 +10,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   LayoutDashboard,
+  ListTodo,
   LogOut,
   Moon,
   PackageOpen,
@@ -21,6 +22,7 @@ import {
 import { useRouter } from 'next/navigation'
 import { useAuth } from './AuthProvider'
 import { useTheme } from './ThemeProvider'
+import { usePatronMode } from './PatronModeProvider'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 
@@ -34,13 +36,13 @@ const PATRON_TRAVAIL: NavItem[] = [
   { href: '/planning',    label: 'Planning',  icon: CalendarDays },
   { href: '/reservations',label: 'Résas',     icon: ClipboardList },
   { href: '/stocks',      label: 'Stocks',    icon: PackageOpen },
-  { href: '/debriefs',    label: 'Bilans',    icon: ClipboardCheck },
 ]
 
 // Patron — mode Admin (gestion)
 const PATRON_ADMIN: NavItem[] = [
   { href: '/dashboard',   label: 'Dashboard', icon: LayoutDashboard },
   { href: '/planning',    label: 'Planning',  icon: CalendarDays },
+  { href: '/taches',      label: 'Tâches',    icon: ListTodo },
   { href: '/stocks',      label: 'Stocks',    icon: PackageOpen },
   { href: '/debriefs',    label: 'Bilans',    icon: ClipboardCheck },
   { href: '/staff',       label: 'Équipe',    icon: Users },
@@ -61,28 +63,19 @@ const ROLE_LABELS: Record<string, string> = {
   staff: 'Staff',
 }
 
-type PatronMode = 'travail' | 'admin'
-
 // ─── Component ────────────────────────────────────────────────
 
 export default function Nav() {
   const pathname = usePathname()
   const { profile, signOut } = useAuth()
   const { theme, toggleTheme } = useTheme()
+  const { patronMode, setPatronMode: setPatronModeCtx } = usePatronMode()
   const [profileOpen, setProfileOpen] = useState(false)
   const [pendingCount, setPendingCount] = useState(0)
-  const [patronMode, setPatronModeState] = useState<PatronMode>('admin')
   const router = useRouter()
 
-  // Persist patron mode in localStorage (default: admin)
-  useEffect(() => {
-    const stored = localStorage.getItem('patronMode') as PatronMode | null
-    if (stored === 'travail' || stored === 'admin') setPatronModeState(stored)
-  }, [])
-
-  function setPatronMode(mode: PatronMode) {
-    setPatronModeState(mode)
-    localStorage.setItem('patronMode', mode)
+  function setPatronMode(mode: 'travail' | 'admin') {
+    setPatronModeCtx(mode)
     setProfileOpen(false)
     router.push(mode === 'travail' ? '/ce-soir' : '/dashboard')
   }

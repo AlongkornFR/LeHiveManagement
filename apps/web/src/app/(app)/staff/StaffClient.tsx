@@ -1,9 +1,9 @@
 'use client'
 
-import { useState, useOptimistic, useTransition } from 'react'
+import { useState, useOptimistic, useTransition, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
-import { ExternalLink, Users } from 'lucide-react'
+import { Copy, Plus, RefreshCw, ShieldOff, ShieldCheck, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import {
   Sheet,
@@ -46,6 +46,7 @@ const LABEL_CLASS =
 type Props = {
   profiles: Profile[]
   currentUserId: string
+  bannedIds: string[]
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -160,17 +161,42 @@ function DomainSelector({
   )
 }
 
+// ─── Copy row helper ──────────────────────────────────────────────────────────
+
+function CopyRow({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false)
+  function copy() {
+    navigator.clipboard.writeText(value).catch(() => {})
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-[10px] uppercase tracking-widest text-[var(--muted-foreground)]">{label}</span>
+      <div className="flex items-center gap-2">
+        <span className="flex-1 px-3 py-2 rounded-xl text-sm font-mono bg-[rgba(255,240,220,0.04)] border border-[rgba(255,240,220,0.08)] truncate">{value}</span>
+        <button onClick={copy}
+          className="shrink-0 w-9 h-9 rounded-xl flex items-center justify-center transition-colors"
+          style={{ background: copied ? 'rgba(123,163,122,0.2)' : 'rgba(255,240,220,0.06)', color: copied ? 'var(--primary)' : 'var(--muted-foreground)' }}
+        ><Copy size={13} /></button>
+      </div>
+    </div>
+  )
+}
+
 // ─── Edit sheet ───────────────────────────────────────────────────────────────
 
 type EditSheetProps = {
   profile: Profile | null
+  isBanned: boolean
   currentUserId: string
   onClose: () => void
   onSave: (updated: Profile) => void
   onDelete: (id: string) => void
+  onBanChange: (id: string, banned: boolean) => void
 }
 
-function EditSheet({ profile, currentUserId, onClose, onSave, onDelete }: EditSheetProps) {
+function EditSheet({ profile, isBanned, currentUserId, onClose, onSave, onDelete, onBanChange }: EditSheetProps) {
   const supabase = createClient()
   const [name, setName] = useState(profile?.name ?? '')
   const [role, setRole] = useState<'patron' | 'responsable' | 'staff'>(profile?.role ?? 'staff')
@@ -179,6 +205,9 @@ function EditSheet({ profile, currentUserId, onClose, onSave, onDelete }: EditSh
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [banning, setBanning] = useState(false)
+  const [resettingPwd, setResettingPwd] = useState(false)
+  const [newPassword, setNewPassword] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   // Reset local state when profile changes (sheet re-opens for a different person)
@@ -191,6 +220,7 @@ function EditSheet({ profile, currentUserId, onClose, onSave, onDelete }: EditSh
     setDomain(profile?.stock_domain ?? null)
     setMustChangePwd(profile?.must_change_password ?? false)
     setConfirmDelete(false)
+    setNewPassword(null)
     setError(null)
   }
 
@@ -217,18 +247,45 @@ function EditSheet({ profile, currentUserId, onClose, onSave, onDelete }: EditSh
     setError(null)
     const { error: err } = await supabase.from('profiles').delete().eq('id', profile.id)
     setDeleting(false)
-    if (err) {
-      setError(err.message)
-      return
-    }
+    if (err) { setError(err.message); return }
     onDelete(profile.id)
+  }
+
+  async function handleToggleBan() {
+    if (!profile) return
+    setBanning(true)
+    setError(null)
+    const res = await fetch('/api/staff/toggle-active', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: profile.id, ban: !isBanned }),
+    })
+    const json = await res.json()
+    setBanning(false)
+    if (!res.ok) { setError(json.error ?? 'Erreur'); return }
+    onBanChange(profile.id, !isBanned)
+  }
+
+  async function handleResetPassword() {
+    if (!profile) return
+    setResettingPwd(true)
+    setError(null)
+    const res = await fetch('/api/staff/reset-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: profile.id }),
+    })
+    const json = await res.json()
+    setResettingPwd(false)
+    if (!res.ok) { setError(json.error ?? 'Erreur'); return }
+    setNewPassword(json.password)
   }
 
   const isSelf = profile?.id === currentUserId
 
   return (
     <Sheet open={!!profile} onOpenChange={(open) => { if (!open) onClose() }}>
-      <SheetContent side="bottom" className="max-h-[90dvh] overflow-y-auto rounded-t-2xl bg-[#141210] border-[rgba(255,240,220,0.08)]">
+      <SheetContent side="bottom" className="max-h-[90dvh] overflow-y-auto rounded-t-2xl border-[rgba(255,240,220,0.08)]" style={{ background: 'var(--popover)' }}>
         <SheetHeader className="pb-2">
           <SheetTitle className="text-base font-semibold text-[rgba(250,250,248,0.9)]">
             Modifier le profil
@@ -285,6 +342,41 @@ function EditSheet({ profile, currentUserId, onClose, onSave, onDelete }: EditSh
               />
             </button>
           </div>
+
+          {/* Account actions — not on yourself */}
+          {!isSelf && (
+            <div className="flex flex-col gap-2">
+              {/* Reset password */}
+              <button type="button" onClick={handleResetPassword} disabled={resettingPwd}
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium transition-colors disabled:opacity-40"
+                style={{ background: 'rgba(232,162,74,0.12)', color: '#E8A24A' }}
+              >
+                <RefreshCw size={13} className={resettingPwd ? 'animate-spin' : ''} />
+                {resettingPwd ? 'Génération…' : 'Réinitialiser le mot de passe'}
+              </button>
+
+              {/* New password display */}
+              {newPassword && (
+                <div className="px-3 py-3 rounded-xl bg-[rgba(232,162,74,0.08)] border border-[rgba(232,162,74,0.2)] space-y-2">
+                  <p className="text-[10px] uppercase tracking-widest text-amber-400">Nouveau mot de passe</p>
+                  <CopyRow label="" value={newPassword} />
+                  <p className="text-[10px] text-[var(--muted-foreground)]">Copiez-le et transmettez-le au membre.</p>
+                </div>
+              )}
+
+              {/* Ban / Unban */}
+              <button type="button" onClick={handleToggleBan} disabled={banning}
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium transition-colors disabled:opacity-40"
+                style={isBanned
+                  ? { background: 'rgba(123,163,122,0.12)', color: 'var(--primary)' }
+                  : { background: 'rgba(224,82,82,0.1)', color: '#E05252' }
+                }
+              >
+                {isBanned ? <ShieldCheck size={13} /> : <ShieldOff size={13} />}
+                {banning ? '…' : isBanned ? 'Réactiver le compte' : 'Désactiver le compte'}
+              </button>
+            </div>
+          )}
 
           {/* Error */}
           {error && (
@@ -344,50 +436,200 @@ function EditSheet({ profile, currentUserId, onClose, onSave, onDelete }: EditSh
   )
 }
 
-// ─── Invite sheet ─────────────────────────────────────────────────────────────
+// ─── Create sheet ─────────────────────────────────────────────────────────────
 
-function InviteSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const supabaseDashboardUrl = 'https://supabase.com/dashboard/project/_/auth/users'
+type CreateSheetProps = {
+  open: boolean
+  onClose: () => void
+  onCreated: (profile: Profile) => void
+}
 
-  function copyLink() {
-    navigator.clipboard.writeText(supabaseDashboardUrl).catch(() => {})
+// ─── Helpers for auto-generation ─────────────────────────────────────────────
+
+function nameToEmail(name: string): string {
+  return name
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '') // strip accents
+    .toLowerCase()
+    .trim()
+    .split(/\s+/)
+    .join('.')
+    .replace(/[^a-z0-9.]/g, '') // remove remaining special chars
+    + '@lehive.staff'
+}
+
+function generatePassword(): string {
+  const chars = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$'
+  return Array.from(crypto.getRandomValues(new Uint8Array(12)))
+    .map((b) => chars[b % chars.length])
+    .join('')
+}
+
+function CreateSheet({ open, onClose, onCreated }: CreateSheetProps) {
+  const [name, setName] = useState('')
+  const [password, setPassword] = useState(() => generatePassword())
+  const [role, setRole] = useState<'patron' | 'responsable' | 'staff'>('staff')
+  const [domain, setDomain] = useState<'boissons' | 'vins' | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [copied, setCopied] = useState<'email' | 'pwd' | null>(null)
+
+  const email = name.trim() ? nameToEmail(name) : ''
+
+  // Fresh password each time the sheet opens
+  useEffect(() => {
+    if (open) { setPassword(generatePassword()) }
+  }, [open])
+
+  function copy(text: string, which: 'email' | 'pwd') {
+    navigator.clipboard.writeText(text).catch(() => {})
+    setCopied(which)
+    setTimeout(() => setCopied(null), 1500)
+  }
+
+  function reset() {
+    setName(''); setRole('staff'); setDomain(null); setError(null)
+    setPassword(generatePassword())
+  }
+
+  const [summary, setSummary] = useState<{ name: string; email: string; password: string } | null>(null)
+
+  async function handleCreate() {
+    if (!name.trim()) return
+    setSaving(true)
+    setError(null)
+
+    const res = await fetch('/api/staff/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name.trim(), email, password, role, stock_domain: domain }),
+    })
+    const json = await res.json()
+    setSaving(false)
+
+    if (!res.ok) { setError(json.error ?? 'Erreur inconnue'); return }
+
+    onCreated({
+      id: json.userId,
+      name: name.trim(),
+      email,
+      role,
+      stock_domain: role === 'responsable' ? domain : null,
+      must_change_password: true,
+      created_at: new Date().toISOString(),
+    })
+    setSummary({ name: name.trim(), email, password })
   }
 
   return (
-    <Sheet open={open} onOpenChange={(o) => { if (!o) onClose() }}>
-      <SheetContent side="bottom" className="rounded-t-2xl bg-[#141210] border-[rgba(255,240,220,0.08)]">
-        <SheetHeader className="pb-2">
-          <SheetTitle className="text-base font-semibold text-[rgba(250,250,248,0.9)]">
-            Inviter un membre
-          </SheetTitle>
+    <Sheet open={open} onOpenChange={(o) => { if (!o) { reset(); setSummary(null); onClose() } }}>
+      <SheetContent side="bottom" className="max-h-[90dvh] overflow-y-auto rounded-t-2xl border-[rgba(255,240,220,0.08)]" style={{ background: 'var(--popover)' }}>
+
+        {/* ── Summary view after creation ── */}
+        {summary ? (
+          <div className="px-4 py-6 flex flex-col gap-5">
+            <div className="text-center">
+              <div className="w-14 h-14 rounded-full mx-auto mb-3 flex items-center justify-center text-xl font-bold" style={{ background: 'rgba(123,163,122,0.15)', color: 'var(--primary)' }}>
+                {summary.name.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2)}
+              </div>
+              <h2 className="text-lg font-bold">{summary.name}</h2>
+              <p className="text-xs text-[var(--muted-foreground)] mt-0.5">Compte créé avec succès</p>
+            </div>
+
+            <div className="rounded-2xl overflow-hidden border border-[rgba(255,240,220,0.08)]" style={{ background: 'rgba(255,240,220,0.03)' }}>
+              <div className="px-4 py-3 border-b border-[rgba(255,240,220,0.06)]">
+                <CopyRow label="Email" value={summary.email} />
+              </div>
+              <div className="px-4 py-3">
+                <CopyRow label="Mot de passe" value={summary.password} />
+              </div>
+            </div>
+
+            <p className="text-[11px] text-center text-[var(--muted-foreground)] leading-relaxed">
+              Prenez un screenshot ou copiez les identifiants avant de fermer.
+            </p>
+
+            <button type="button"
+              onClick={() => { reset(); setSummary(null); onClose() }}
+              className="w-full py-3 rounded-xl text-sm font-semibold transition-opacity"
+              style={{ background: 'var(--primary)', color: 'var(--primary-foreground)' }}
+            >
+              Fermer
+            </button>
+          </div>
+        ) : (
+        <>
+        <SheetHeader className="pb-2 px-0">
+          <SheetTitle className="text-base font-semibold">Créer un membre</SheetTitle>
         </SheetHeader>
 
-        <div className="px-4 pb-8 flex flex-col gap-4">
-          <div className="glass-card p-4 rounded-xl">
-            <p className="text-sm text-[rgba(250,250,248,0.7)] leading-relaxed">
-              Pour inviter un membre, utilisez le dashboard Supabase&nbsp;→{' '}
-              <span className="text-[var(--primary)] font-medium">Authentication → Users</span>, puis revenez ici pour configurer son profil.
-            </p>
+        <div className="px-4 pb-8 flex flex-col gap-5">
+          {/* Name */}
+          <div className="flex flex-col gap-1.5">
+            <label className={LABEL_CLASS}>Nom complet</label>
+            <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Jean Dupont" className={INPUT_CLASS} autoFocus />
           </div>
 
-          <a
-            href={supabaseDashboardUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-medium bg-[rgba(123,163,122,0.15)] text-[var(--primary)] border border-[rgba(123,163,122,0.2)] hover:bg-[rgba(123,163,122,0.22)] transition-colors"
-          >
-            Ouvrir le dashboard Supabase
-            <ExternalLink size={14} />
-          </a>
+          {/* Auto email preview */}
+          {email && (
+            <div className="flex flex-col gap-1.5">
+              <label className={LABEL_CLASS}>Email généré</label>
+              <div className="flex items-center gap-2">
+                <span className="flex-1 px-3 py-2.5 rounded-xl text-sm bg-[rgba(255,240,220,0.03)] border border-[rgba(255,240,220,0.06)] text-[var(--muted-foreground)] font-mono truncate">
+                  {email}
+                </span>
+                <button type="button" onClick={() => copy(email, 'email')}
+                  className="shrink-0 w-9 h-9 rounded-xl flex items-center justify-center transition-colors"
+                  style={{ background: copied === 'email' ? 'rgba(123,163,122,0.2)' : 'rgba(255,240,220,0.06)', color: copied === 'email' ? 'var(--primary)' : 'var(--muted-foreground)' }}
+                >
+                  <Copy size={13} />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Auto password */}
+          <div className="flex flex-col gap-1.5">
+            <label className={LABEL_CLASS}>Mot de passe généré</label>
+            <div className="flex items-center gap-2">
+              <span className="flex-1 px-3 py-2.5 rounded-xl text-sm bg-[rgba(255,240,220,0.03)] border border-[rgba(255,240,220,0.06)] text-[var(--muted-foreground)] font-mono tracking-wider truncate">
+                {password}
+              </span>
+              <button type="button" onClick={() => copy(password, 'pwd')}
+                className="shrink-0 w-9 h-9 rounded-xl flex items-center justify-center transition-colors"
+                style={{ background: copied === 'pwd' ? 'rgba(123,163,122,0.2)' : 'rgba(255,240,220,0.06)', color: copied === 'pwd' ? 'var(--primary)' : 'var(--muted-foreground)' }}
+              >
+                <Copy size={13} />
+              </button>
+            </div>
+            <p className="text-[10px] text-[var(--muted-foreground)]">Copiez-le avant de créer — il ne sera plus visible ensuite.</p>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label className={LABEL_CLASS}>Rôle</label>
+            <RoleSelector value={role} onChange={setRole} />
+          </div>
+
+          {role === 'responsable' && (
+            <div className="flex flex-col gap-1.5">
+              <label className={LABEL_CLASS}>Domaine stock</label>
+              <DomainSelector value={domain} onChange={setDomain} />
+            </div>
+          )}
+
+          {error && <p className="text-xs text-red-400 bg-red-400/10 rounded-xl px-3 py-2">{error}</p>}
 
           <button
             type="button"
-            onClick={copyLink}
-            className="w-full py-2.5 rounded-xl text-sm border border-[rgba(255,240,220,0.08)] text-[var(--muted-foreground)] hover:border-[rgba(255,240,220,0.14)] transition-colors"
+            onClick={handleCreate}
+            disabled={saving || !name.trim()}
+            className="w-full py-3 rounded-xl text-sm font-semibold disabled:opacity-40 transition-opacity"
+            style={{ background: 'var(--primary)', color: 'var(--primary-foreground)' }}
           >
-            Copier le lien
+            {saving ? 'Création…' : 'Créer le compte'}
           </button>
         </div>
+        </>
+        )}
       </SheetContent>
     </Sheet>
   )
@@ -397,9 +639,11 @@ function InviteSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
 
 function StaffCard({
   profile,
+  isBanned,
   onClick,
 }: {
   profile: Profile
+  isBanned: boolean
   onClick: () => void
 }) {
   return (
@@ -420,6 +664,11 @@ function StaffCard({
           {profile.must_change_password && (
             <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-amber-400/15 text-amber-400 flex-shrink-0">
               Doit changer MDP
+            </span>
+          )}
+          {isBanned && (
+            <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-red-400/15 text-red-400 flex-shrink-0">
+              Désactivé
             </span>
           )}
         </div>
@@ -448,36 +697,49 @@ function StaffCard({
 
 // ─── Main client component ────────────────────────────────────────────────────
 
-export default function StaffClient({ profiles: initialProfiles, currentUserId }: Props) {
+export default function StaffClient({ profiles: initialProfiles, currentUserId, bannedIds: initialBannedIds }: Props) {
   const router = useRouter()
   const [, startTransition] = useTransition()
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null)
-  const [inviteOpen, setInviteOpen] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [bannedSet, setBannedSet] = useState(() => new Set(initialBannedIds))
 
   const [profiles, updateProfiles] = useOptimistic(
     initialProfiles,
-    (state: Profile[], action: { type: 'update'; profile: Profile } | { type: 'delete'; id: string }) => {
-      if (action.type === 'update') {
-        return state.map((p) => (p.id === action.profile.id ? action.profile : p))
-      }
-      return state.filter((p) => p.id !== action.id)
+    (state: Profile[], action:
+      | { type: 'update'; profile: Profile }
+      | { type: 'delete'; id: string }
+      | { type: 'add'; profile: Profile }
+    ) => {
+      if (action.type === 'update') return state.map((p) => p.id === action.profile.id ? action.profile : p)
+      if (action.type === 'delete') return state.filter((p) => p.id !== action.id)
+      return [...state, action.profile]
     }
   )
 
   function handleSave(updated: Profile) {
-    startTransition(() => {
-      updateProfiles({ type: 'update', profile: updated })
-    })
+    startTransition(() => { updateProfiles({ type: 'update', profile: updated }) })
     setSelectedProfile(null)
     router.refresh()
   }
 
   function handleDelete(id: string) {
-    startTransition(() => {
-      updateProfiles({ type: 'delete', id })
-    })
+    startTransition(() => { updateProfiles({ type: 'delete', id }) })
     setSelectedProfile(null)
     router.refresh()
+  }
+
+  function handleCreated(profile: Profile) {
+    startTransition(() => { updateProfiles({ type: 'add', profile }) })
+    router.refresh()
+  }
+
+  function handleBanChange(id: string, banned: boolean) {
+    setBannedSet((prev) => {
+      const next = new Set(prev)
+      if (banned) next.add(id); else next.delete(id)
+      return next
+    })
   }
 
   const grouped = groupByRole(profiles)
@@ -498,10 +760,12 @@ export default function StaffClient({ profiles: initialProfiles, currentUserId }
           </div>
           <button
             type="button"
-            onClick={() => setInviteOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium bg-[rgba(123,163,122,0.15)] text-[var(--primary)] border border-[rgba(123,163,122,0.2)] hover:bg-[rgba(123,163,122,0.22)] transition-colors"
+            onClick={() => setCreateOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium transition-colors"
+            style={{ background: 'var(--primary)', color: 'var(--primary-foreground)' }}
           >
-            + Inviter
+            <Plus size={14} />
+            Créer
           </button>
         </div>
 
@@ -519,6 +783,7 @@ export default function StaffClient({ profiles: initialProfiles, currentUserId }
                     <StaffCard
                       key={member.id}
                       profile={member}
+                      isBanned={bannedSet.has(member.id)}
                       onClick={() => setSelectedProfile(member)}
                     />
                   ))}
@@ -538,14 +803,16 @@ export default function StaffClient({ profiles: initialProfiles, currentUserId }
       {/* Edit sheet */}
       <EditSheet
         profile={selectedProfile}
+        isBanned={selectedProfile ? bannedSet.has(selectedProfile.id) : false}
         currentUserId={currentUserId}
         onClose={() => setSelectedProfile(null)}
         onSave={handleSave}
         onDelete={handleDelete}
+        onBanChange={handleBanChange}
       />
 
-      {/* Invite sheet */}
-      <InviteSheet open={inviteOpen} onClose={() => setInviteOpen(false)} />
+      {/* Create sheet */}
+      <CreateSheet open={createOpen} onClose={() => setCreateOpen(false)} onCreated={handleCreated} />
     </div>
   )
 }

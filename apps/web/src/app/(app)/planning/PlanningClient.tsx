@@ -13,6 +13,7 @@ import {
 import { createClient } from '@/lib/supabase/client'
 import type { Profile, Schedule } from '@/types'
 import type { AvailabilityRequest } from './page'
+import { usePatronMode } from '@/components/PatronModeProvider'
 
 // ─── Helpers ──────────────────────────────────────────────────
 function formatTime(t: string) {
@@ -93,6 +94,7 @@ export default function PlanningClient({
   const router = useRouter()
   const supabase = createClient()
   const [, startTransition] = useTransition()
+  const { patronMode } = usePatronMode()
 
   const isPatron = currentProfile?.role === 'patron'
   const isStaff = currentProfile?.role === 'staff' || currentProfile?.role === 'responsable'
@@ -289,7 +291,7 @@ export default function PlanningClient({
               {formatDayLabel(today)} — {formatDayLabel(days[days.length - 1])}
             </p>
           </div>
-          {isPatron && (
+          {isPatron && patronMode === 'admin' && (
             <button
               onClick={() =>
                 setAddSheet((s) => ({

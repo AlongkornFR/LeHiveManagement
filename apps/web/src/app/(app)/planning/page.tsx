@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import PlanningClient from './PlanningClient'
 import type { Profile, Schedule } from '@/types'
 
@@ -41,6 +42,13 @@ export default async function PlanningPage() {
   const profile = currentProfile as Profile | null
   const isPatron = profile?.role === 'patron'
 
+  const admin = createAdminClient()
+  const { data: { users } } = await admin.auth.admin.listUsers({ perPage: 1000 })
+  const now = new Date()
+  const bannedIds = new Set(
+    (users ?? []).filter((u) => u.banned_until && new Date(u.banned_until) > now).map((u) => u.id)
+  )
+
   const [
     { data: schedules },
     { data: profiles },
@@ -76,7 +84,7 @@ export default async function PlanningPage() {
       today={today}
       days={days}
       initialSchedules={(schedules as Schedule[]) ?? []}
-      profiles={(profiles as Pick<Profile, 'id' | 'name' | 'role'>[]) ?? []}
+      profiles={((profiles as Pick<Profile, 'id' | 'name' | 'role'>[]) ?? []).filter((p) => !bannedIds.has(p.id))}
       initialRequests={(availabilityRequests as AvailabilityRequest[]) ?? []}
     />
   )

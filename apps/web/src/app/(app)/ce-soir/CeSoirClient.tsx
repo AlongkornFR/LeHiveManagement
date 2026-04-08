@@ -8,6 +8,7 @@ import MomentSection from '@/components/MomentSection'
 import AdminView from './AdminView'
 import type { AnyTask, Message, OneOffTask, Profile, Reservation, Schedule, ShiftEvent, Task, TaskCompletion } from '@/types'
 import { useAuth } from '@/components/AuthProvider'
+import { usePatronMode } from '@/components/PatronModeProvider'
 
 function formatTime(timeStr: string) {
   return timeStr.slice(0, 5)
@@ -51,9 +52,15 @@ export default function CeSoirClient({
   profiles,
 }: Props) {
   const { profile } = useAuth()
+  const { patronMode } = usePatronMode()
   const supabase = createClient()
   const [, startTransition] = useTransition()
   const [mode, setMode] = useState<'staff' | 'admin'>('staff')
+
+  // When patron switches to travail mode, reset to staff view
+  useEffect(() => {
+    if (patronMode === 'travail') setMode('staff')
+  }, [patronMode])
 
   const [completions, updateCompletions] = useOptimistic(
     initialCompletions,
@@ -107,7 +114,16 @@ export default function CeSoirClient({
   }
 
   const completedIds = new Set(completions.map((c) => c.task_id))
-  const allTasksMerged: AnyTask[] = [...tasks, ...oneOffTasks]
+
+  // En mode travail, le patron voit seulement les tâches non-assignées ou assignées à lui
+  const visibleTasks = isPatron && patronMode === 'travail'
+    ? tasks.filter((t) => t.assigned_to.length === 0 || t.assigned_to.includes(profile?.id ?? ''))
+    : tasks
+  const visibleOneOffTasks = isPatron && patronMode === 'travail'
+    ? oneOffTasks.filter((t) => t.assigned_to.length === 0 || t.assigned_to.includes(profile?.id ?? ''))
+    : oneOffTasks
+
+  const allTasksMerged: AnyTask[] = [...visibleTasks, ...visibleOneOffTasks]
   const tasksByMoment = {
     ouverture: allTasksMerged.filter((t) => t.moment === 'ouverture'),
     service: allTasksMerged.filter((t) => t.moment === 'service'),
@@ -136,7 +152,7 @@ export default function CeSoirClient({
 
             <div className="flex items-center gap-2 shrink-0">
               {/* Patron mode toggle */}
-              {isPatron && (
+              {isPatron && patronMode === 'admin' && (
                 <div className="flex items-center gap-1 p-1 rounded-xl bg-[rgba(255,240,220,0.04)] border border-[rgba(255,240,220,0.06)]">
                   <button
                     onClick={() => setMode('staff')}
