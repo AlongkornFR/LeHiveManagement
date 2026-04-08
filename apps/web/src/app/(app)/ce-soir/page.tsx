@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import CeSoirClient from './CeSoirClient'
-import type { Message, OneOffTask, Reservation, Schedule, ShiftEvent, Task, TaskCompletion } from '@/types'
+import type { Message, OneOffTask, Profile, Reservation, Schedule, ShiftEvent, Task, TaskCompletion } from '@/types'
 
 const FRENCH_DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']
 
@@ -11,9 +11,11 @@ export default async function CeSoirPage() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  // Today in Paris timezone
-  const today = new Date().toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' }) // YYYY-MM-DD
+  const today = new Date().toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' })
   const todayDay = FRENCH_DAYS[new Date().getDay()]
+
+  const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single()
+  const isPatron = profile?.role === 'patron'
 
   const [
     { data: tasks },
@@ -23,48 +25,30 @@ export default async function CeSoirPage() {
     { data: messages },
     { data: events },
     { data: schedule },
+    { data: allTasks },
+    { data: allOneOffTasks },
+    { data: profiles },
   ] = await Promise.all([
-    supabase
-      .from('tasks')
-      .select('*')
-      .contains('days', [todayDay])
-      .order('priority', { ascending: true }),
-    supabase
-      .from('one_off_tasks')
-      .select('*')
-      .eq('date', today)
-      .order('priority', { ascending: true }),
-    supabase
-      .from('task_completions')
-      .select('*')
-      .eq('shift_date', today),
-    supabase
-      .from('reservations')
-      .select('*')
-      .eq('date', today)
-      .order('time', { ascending: true }),
-    supabase
-      .from('messages')
-      .select('*')
-      .eq('date', today)
-      .order('created_at', { ascending: false }),
-    supabase
-      .from('events')
-      .select('*')
-      .eq('date', today)
-      .limit(1),
-    supabase
-      .from('schedules')
-      .select('*')
-      .eq('user_id', user.id)
-      .eq('date', today)
-      .single(),
+    supabase.from('tasks').select('*').contains('days', [todayDay]).order('priority'),
+    supabase.from('one_off_tasks').select('*').eq('date', today).order('priority'),
+    supabase.from('task_completions').select('*').eq('shift_date', today),
+    supabase.from('reservations').select('*').eq('date', today).order('time'),
+    supabase.from('messages').select('*').eq('date', today).order('created_at', { ascending: false }),
+    supabase.from('events').select('*').eq('date', today).limit(1),
+    supabase.from('schedules').select('*').eq('user_id', user.id).eq('date', today).single(),
+    // Admin mode: all recurring tasks (no day filter)
+    isPatron ? supabase.from('tasks').select('*').order('moment').order('priority') : Promise.resolve({ data: [] }),
+    // Admin mode: upcoming one-off tasks
+    isPatron ? supabase.from('one_off_tasks').select('*').gte('date', today).order('date').order('priority') : Promise.resolve({ data: [] }),
+    // Admin mode: all profiles for assignment
+    isPatron ? supabase.from('profiles').select('id, name, role').order('name') : Promise.resolve({ data: [] }),
   ])
 
   return (
     <CeSoirClient
       today={today}
       todayDay={todayDay}
+      isPatron={isPatron}
       tasks={(tasks as Task[]) ?? []}
       oneOffTasks={(oneOffTasks as OneOffTask[]) ?? []}
       initialCompletions={(completions as TaskCompletion[]) ?? []}
@@ -72,6 +56,9 @@ export default async function CeSoirPage() {
       messages={(messages as Message[]) ?? []}
       events={(events as ShiftEvent[]) ?? []}
       schedule={schedule as Schedule | null}
+      allTasks={(allTasks as Task[]) ?? []}
+      allOneOffTasks={(allOneOffTasks as OneOffTask[]) ?? []}
+      profiles={(profiles as Pick<Profile, 'id' | 'name' | 'role'>[]) ?? []}
     />
   )
 }
