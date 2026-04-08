@@ -245,9 +245,14 @@ function EditSheet({ profile, isBanned, currentUserId, onClose, onSave, onDelete
     if (!profile) return
     setDeleting(true)
     setError(null)
-    const { error: err } = await supabase.from('profiles').delete().eq('id', profile.id)
+    const res = await fetch('/api/staff/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: profile.id }),
+    })
+    const json = await res.json()
     setDeleting(false)
-    if (err) { setError(err.message); return }
+    if (!res.ok) { setError(json.error ?? 'Erreur'); return }
     onDelete(profile.id)
   }
 
