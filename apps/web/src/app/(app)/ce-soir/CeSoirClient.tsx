@@ -19,8 +19,6 @@ function getMinutesOverdue(dateStr: string, timeStr: string): number {
   return Math.floor((Date.now() - scheduled.getTime()) / 60000)
 }
 
-const FRENCH_DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']
-
 type Props = {
   today: string
   todayDay: string
@@ -41,11 +39,11 @@ export default function CeSoirClient({
   today,
   todayDay,
   isPatron,
-  tasks: initialTasks,
-  oneOffTasks: initialOneOffTasks,
+  tasks,
+  oneOffTasks,
   initialCompletions,
   reservations: initialReservations,
-  messages: initialMessages,
+  messages,
   events,
   schedule,
   allTasks,
@@ -57,129 +55,55 @@ export default function CeSoirClient({
   const [, startTransition] = useTransition()
   const [mode, setMode] = useState<'staff' | 'admin'>('staff')
 
-  // ── Real state — updated live by Supabase Realtime ──
-  const [tasks, setTasks] = useState<Task[]>(initialTasks)
-  const [oneOffTasks, setOneOffTasks] = useState<OneOffTask[]>(initialOneOffTasks)
-  const [completionsBase, setCompletionsBase] = useState<TaskCompletion[]>(initialCompletions)
-  const [reservationsBase, setReservationsBase] = useState<Reservation[]>(initialReservations)
-  const [messages, setMessages] = useState<Message[]>(initialMessages)
-
-  // ── Optimistic layers — instant feedback for the current user's actions ──
   const [completions, updateCompletions] = useOptimistic(
-    completionsBase,
+    initialCompletions,
     (state: TaskCompletion[], action: { type: 'add' | 'remove'; completion: TaskCompletion }) => {
-      if (action.type === 'add') {
-        // Guard against double-add (realtime may also fire for own action)
-        if (state.some((c) => c.task_id === action.completion.task_id && c.completed_by === action.completion.completed_by)) return state
-        return [...state, action.completion]
-      }
-      return state.filter(
-        (c) => !(c.task_id === action.completion.task_id && c.completed_by === action.completion.completed_by)
-      )
+      if (action.type === 'add') return [...state, action.completion]
+      return state.filter((c) => c.task_id !== action.completion.task_id)
     }
   )
 
   const [reservations, updateReservations] = useOptimistic(
-    reservationsBase,
+    initialReservations,
     (state: Reservation[], updated: Reservation) =>
       state.map((r) => (r.id === updated.id ? updated : r))
   )
 
-  // ── Realtime subscriptions ──
   useEffect(() => {
-    const todayDayFromDate = FRENCH_DAYS[new Date(today + 'T12:00:00').getDay()]
-
     const channel = supabase
       .channel('ce-soir-realtime')
-
-      // ── task_completions ──
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'task_completions', filter: `shift_date=eq.${today}` }, (payload) => {
-        const c = payload.new as TaskCompletion
-        setCompletionsBase((prev) => prev.some((x) => x.id === c.id) ? prev : [...prev, c])
-      })
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'task_completions', filter: `shift_date=eq.${today}` }, (payload) => {
-        const old = payload.old as { id: string }
-        setCompletionsBase((prev) => prev.filter((c) => c.id !== old.id))
-      })
-
-      // ── reservations ──
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'reservations', filter: `date=eq.${today}` }, (payload) => {
-        const r = payload.new as Reservation
-        setReservationsBase((prev) => prev.some((x) => x.id === r.id) ? prev : [...prev, r])
-      })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'reservations', filter: `date=eq.${today}` }, (payload) => {
-        const r = payload.new as Reservation
-        setReservationsBase((prev) => prev.map((x) => x.id === r.id ? r : x))
-      })
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'reservations', filter: `date=eq.${today}` }, (payload) => {
-        const old = payload.old as { id: string }
-        setReservationsBase((prev) => prev.filter((r) => r.id !== old.id))
-      })
-
-      // ── messages ──
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `date=eq.${today}` }, (payload) => {
-        const m = payload.new as Message
-        setMessages((prev) => prev.some((x) => x.id === m.id) ? prev : [m, ...prev])
-      })
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages', filter: `date=eq.${today}` }, (payload) => {
-        const old = payload.old as { id: string }
-        setMessages((prev) => prev.filter((m) => m.id !== old.id))
-      })
-
-      // ── tasks (re-fetch on change — server-side filtering is complex) ──
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, async () => {
-        const { data } = await supabase.from('tasks').select('*').contains('days', [todayDayFromDate]).order('priority')
-        if (data) {
-          const userId = profile?.id ?? ''
-          setTasks((data as Task[]).filter(
-            (t) => isPatron || t.assigned_to.length === 0 || t.assigned_to.includes(userId)
-          ))
-        }
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'one_off_tasks' }, async () => {
-        const { data } = await supabase.from('one_off_tasks').select('*').eq('date', today).order('priority')
-        if (data) {
-          const userId = profile?.id ?? ''
-          setOneOffTasks((data as OneOffTask[]).filter(
-            (t) => isPatron || t.assigned_to.length === 0 || t.assigned_to.includes(userId)
-          ))
-        }
-      })
-
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'task_completions', filter: `shift_date=eq.${today}` }, () => window.location.reload())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reservations', filter: `date=eq.${today}` }, () => window.location.reload())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `date=eq.${today}` }, () => window.location.reload())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, () => window.location.reload())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'one_off_tasks' }, () => window.location.reload())
       .subscribe()
-
     return () => { supabase.removeChannel(channel) }
   }, [today]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  function handleToggle(task: AnyTask, type: 'recurring' | 'one_off') {
+  async function handleToggle(task: AnyTask, type: 'recurring' | 'one_off') {
     if (!profile) return
-    const existing = completions.find((c) => c.task_id === task.id && c.completed_by === profile.id)
+    const existing = completions.find((c) => c.task_id === task.id)
     const optimisticCompletion: TaskCompletion = {
       id: crypto.randomUUID(), task_id: task.id, task_type: type,
       shift_date: today, completed_by: profile.id, moment: task.moment,
       completed_at: new Date().toISOString(),
     }
     if (existing) {
-      startTransition(async () => {
-        updateCompletions({ type: 'remove', completion: existing })
-        await supabase.from('task_completions').delete().eq('task_id', task.id).eq('shift_date', today).eq('completed_by', profile.id)
-      })
+      startTransition(() => updateCompletions({ type: 'remove', completion: existing }))
+      await supabase.from('task_completions').delete().eq('task_id', task.id).eq('shift_date', today).eq('completed_by', profile.id)
     } else {
-      startTransition(async () => {
-        updateCompletions({ type: 'add', completion: optimisticCompletion })
-        await supabase.from('task_completions').insert({ task_id: task.id, task_type: type, shift_date: today, completed_by: profile.id, moment: task.moment })
-      })
+      startTransition(() => updateCompletions({ type: 'add', completion: optimisticCompletion }))
+      await supabase.from('task_completions').insert({ task_id: task.id, task_type: type, shift_date: today, completed_by: profile.id, moment: task.moment })
     }
   }
 
-  function handleArrival(reservation: Reservation) {
+  async function handleArrival(reservation: Reservation) {
     if (!profile) return
     const newStatus = reservation.status === 'arrive' ? 'attendu' : 'arrive'
     const updated = { ...reservation, status: newStatus as 'attendu' | 'arrive', arrived_by: profile.id }
-    startTransition(async () => {
-      updateReservations(updated)
-      await supabase.from('reservations').update({ status: newStatus, arrived_by: profile.id }).eq('id', reservation.id)
-    })
+    startTransition(() => updateReservations(updated))
+    await supabase.from('reservations').update({ status: newStatus, arrived_by: profile.id }).eq('id', reservation.id)
   }
 
   const completedIds = new Set(completions.map((c) => c.task_id))
@@ -211,6 +135,7 @@ export default function CeSoirClient({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              {/* Patron mode toggle */}
               {isPatron && (
                 <div className="flex items-center gap-1 p-1 rounded-xl bg-[rgba(255,240,220,0.04)] border border-[rgba(255,240,220,0.06)]">
                   <button
@@ -313,7 +238,7 @@ export default function CeSoirClient({
                     const isLate = overdue >= 15
                     const isVeryLate = overdue >= 30
                     return (
-                      <motion.button key={r.id} layout whileTap={{ scale: 0.98 }} onClick={() => handleArrival(r)} className="w-full text-left">
+                      <motion.button key={r.id} whileTap={{ scale: 0.98 }} onClick={() => handleArrival(r)} className="w-full text-left">
                         <div className="glass-card glass-card-hover px-4 py-3 flex items-center justify-between gap-3 transition-all duration-200"
                           style={r.status === 'arrive' ? { borderColor: 'rgba(123,163,122,0.3)' } : isVeryLate ? { borderColor: 'rgba(224,82,82,0.4)' } : isLate ? { borderColor: 'rgba(251,191,36,0.3)' } : undefined}
                         >

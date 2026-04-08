@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useState, useOptimistic, useTransition } from 'react'
+import { useState, useOptimistic, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Calendar, Plus, Trash2, Check, X } from 'lucide-react'
 import {
@@ -89,19 +90,16 @@ export default function PlanningClient({
   profiles,
   initialRequests,
 }: Props) {
+  const router = useRouter()
   const supabase = createClient()
   const [, startTransition] = useTransition()
 
   const isPatron = currentProfile?.role === 'patron'
   const isStaff = currentProfile?.role === 'staff' || currentProfile?.role === 'responsable'
 
-  // ── Real state — updated live by Supabase Realtime ──
-  const [schedulesBase, setSchedulesBase] = useState<Schedule[]>(initialSchedules)
-  const [requestsBase, setRequestsBase] = useState<AvailabilityRequest[]>(initialRequests)
-
-  // ── Optimistic layers ──
+  // ── Optimistic schedules ──
   const [schedules, updateSchedules] = useOptimistic(
-    schedulesBase,
+    initialSchedules,
     (
       state: Schedule[],
       action:
@@ -113,8 +111,9 @@ export default function PlanningClient({
     }
   )
 
+  // ── Optimistic requests ──
   const [requests, updateRequests] = useOptimistic(
-    requestsBase,
+    initialRequests,
     (
       state: AvailabilityRequest[],
       action:
@@ -127,41 +126,6 @@ export default function PlanningClient({
       )
     }
   )
-
-  // ── Realtime subscriptions ──
-  useEffect(() => {
-    const channel = supabase
-      .channel('planning-realtime')
-
-      // ── schedules ──
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'schedules' }, (payload) => {
-        const s = payload.new as Schedule
-        if (!days.includes(s.date)) return
-        setSchedulesBase((prev) => prev.some((x) => x.id === s.id) ? prev : [...prev, s])
-      })
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'schedules' }, (payload) => {
-        const old = payload.old as { id: string }
-        setSchedulesBase((prev) => prev.filter((s) => s.id !== old.id))
-      })
-
-      // ── availability_requests ──
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'availability_requests' }, (payload) => {
-        const r = payload.new as AvailabilityRequest
-        setRequestsBase((prev) => prev.some((x) => x.id === r.id) ? prev : [r, ...prev])
-      })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'availability_requests' }, (payload) => {
-        const r = payload.new as AvailabilityRequest
-        setRequestsBase((prev) => prev.map((x) => x.id === r.id ? r : x))
-      })
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'availability_requests' }, (payload) => {
-        const old = payload.old as { id: string }
-        setRequestsBase((prev) => prev.filter((r) => r.id !== old.id))
-      })
-
-      .subscribe()
-
-    return () => { supabase.removeChannel(channel) }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Add schedule sheet ──
   const [addSheet, setAddSheet] = useState<AddSheetState>({
@@ -198,9 +162,10 @@ export default function PlanningClient({
   }
 
   // ── Add schedule ──
-  function handleAddSchedule() {
+  async function handleAddSchedule() {
     if (!addSheet.staffId || !addSheet.date) return
     setAddSaving(true)
+
     const tempId = crypto.randomUUID()
     const newSchedule: Schedule = {
       id: tempId,
@@ -211,32 +176,34 @@ export default function PlanningClient({
       created_by: currentUserId,
       created_at: new Date().toISOString(),
     }
-    startTransition(async () => {
-      updateSchedules({ type: 'add', schedule: newSchedule })
-      await supabase.from('schedules').insert({
-        user_id: addSheet.staffId,
-        date: addSheet.date,
-        start_time: addSheet.startTime + ':00',
-        end_time: addSheet.endTime + ':00',
-        created_by: currentUserId,
-      })
+
+    startTransition(() => updateSchedules({ type: 'add', schedule: newSchedule }))
+
+    await supabase.from('schedules').insert({
+      user_id: addSheet.staffId,
+      date: addSheet.date,
+      start_time: addSheet.startTime + ':00',
+      end_time: addSheet.endTime + ':00',
+      created_by: currentUserId,
     })
+
     setAddSaving(false)
     setAddSheet((s) => ({ ...s, open: false }))
+    router.refresh()
   }
 
   // ── Delete schedule ──
-  function handleDeleteSchedule(scheduleId: string) {
-    startTransition(async () => {
-      updateSchedules({ type: 'remove', id: scheduleId })
-      await supabase.from('schedules').delete().eq('id', scheduleId)
-    })
+  async function handleDeleteSchedule(scheduleId: string) {
+    startTransition(() => updateSchedules({ type: 'remove', id: scheduleId }))
+    await supabase.from('schedules').delete().eq('id', scheduleId)
+    router.refresh()
   }
 
   // ── Add availability request ──
-  function handleAddRequest() {
+  async function handleAddRequest() {
     if (!unavailSheet.date) return
     setUnavailSaving(true)
+
     const tempId = crypto.randomUUID()
     const newRequest: AvailabilityRequest = {
       id: tempId,
@@ -246,41 +213,59 @@ export default function PlanningClient({
       status: 'pending',
       created_at: new Date().toISOString(),
     }
-    startTransition(async () => {
-      updateRequests({ type: 'add', request: newRequest })
-      await supabase.from('availability_requests').insert({
-        user_id: currentUserId,
-        date: unavailSheet.date,
-        reason: unavailSheet.reason.trim() || null,
-      })
+
+    startTransition(() => updateRequests({ type: 'add', request: newRequest }))
+
+    await supabase.from('availability_requests').insert({
+      user_id: currentUserId,
+      date: unavailSheet.date,
+      reason: unavailSheet.reason.trim() || null,
     })
+
     setUnavailSaving(false)
     setUnavailSheet((s) => ({ ...s, open: false, reason: '' }))
+    router.refresh()
   }
 
   // ── Accept availability request ──
-  function handleAcceptRequest(request: AvailabilityRequest) {
-    const matchingSchedules = schedulesBase.filter(
+  async function handleAcceptRequest(request: AvailabilityRequest) {
+    startTransition(() =>
+      updateRequests({ type: 'update', id: request.id, status: 'accepted' })
+    )
+
+    await Promise.all([
+      supabase
+        .from('availability_requests')
+        .update({ status: 'accepted' })
+        .eq('id', request.id),
+      supabase
+        .from('schedules')
+        .delete()
+        .eq('user_id', request.user_id)
+        .eq('date', request.date),
+    ])
+
+    // Also remove from optimistic schedules
+    const matchingSchedules = schedules.filter(
       (s) => s.user_id === request.user_id && s.date === request.date
     )
-    startTransition(async () => {
-      updateRequests({ type: 'update', id: request.id, status: 'accepted' })
-      for (const s of matchingSchedules) {
-        updateSchedules({ type: 'remove', id: s.id })
-      }
-      await Promise.all([
-        supabase.from('availability_requests').update({ status: 'accepted' }).eq('id', request.id),
-        supabase.from('schedules').delete().eq('user_id', request.user_id).eq('date', request.date),
-      ])
-    })
+    for (const s of matchingSchedules) {
+      startTransition(() => updateSchedules({ type: 'remove', id: s.id }))
+    }
+
+    router.refresh()
   }
 
   // ── Refuse availability request ──
-  function handleRefuseRequest(requestId: string) {
-    startTransition(async () => {
+  async function handleRefuseRequest(requestId: string) {
+    startTransition(() =>
       updateRequests({ type: 'update', id: requestId, status: 'refused' })
-      await supabase.from('availability_requests').update({ status: 'refused' }).eq('id', requestId)
-    })
+    )
+    await supabase
+      .from('availability_requests')
+      .update({ status: 'refused' })
+      .eq('id', requestId)
+    router.refresh()
   }
 
   // ── Pending requests count ──
