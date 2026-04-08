@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
+  Briefcase,
   CalendarDays,
   ClipboardCheck,
   ClipboardList,
@@ -12,6 +13,7 @@ import {
   LogOut,
   Moon,
   PackageOpen,
+  Settings2,
   Sun,
   Users,
   X,
@@ -21,15 +23,35 @@ import { useTheme } from './ThemeProvider'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 
-const NAV_ITEMS = [
-  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['patron'] },
-  { href: '/ce-soir', label: 'Ce Soir', icon: Moon, roles: ['patron', 'responsable', 'staff'] },
-  { href: '/planning', label: 'Planning', icon: CalendarDays, roles: ['patron', 'responsable', 'staff'] },
-  { href: '/reservations', label: 'Résas', icon: ClipboardList, roles: ['patron', 'responsable', 'staff'] },
-  { href: '/stocks', label: 'Stocks', icon: PackageOpen, roles: ['patron', 'responsable', 'staff'] },
-  { href: '/debriefs', label: 'Bilans', icon: ClipboardCheck, roles: ['patron'] },
-  { href: '/debrief', label: 'Débrief', icon: ClipboardCheck, roles: ['responsable', 'staff'] },
-  { href: '/staff', label: 'Équipe', icon: Users, roles: ['patron'] },
+// ─── Nav item definitions ─────────────────────────────────────
+
+type NavItem = { href: string; label: string; icon: React.ElementType }
+
+// Patron — mode Travail (comme le staff)
+const PATRON_TRAVAIL: NavItem[] = [
+  { href: '/ce-soir',     label: 'Ce Soir',  icon: Moon },
+  { href: '/planning',    label: 'Planning',  icon: CalendarDays },
+  { href: '/reservations',label: 'Résas',     icon: ClipboardList },
+  { href: '/stocks',      label: 'Stocks',    icon: PackageOpen },
+  { href: '/debriefs',    label: 'Bilans',    icon: ClipboardCheck },
+]
+
+// Patron — mode Admin (gestion)
+const PATRON_ADMIN: NavItem[] = [
+  { href: '/dashboard',   label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/planning',    label: 'Planning',  icon: CalendarDays },
+  { href: '/stocks',      label: 'Stocks',    icon: PackageOpen },
+  { href: '/debriefs',    label: 'Bilans',    icon: ClipboardCheck },
+  { href: '/staff',       label: 'Équipe',    icon: Users },
+]
+
+// Responsable & staff
+const STAFF_NAV: NavItem[] = [
+  { href: '/ce-soir',     label: 'Ce Soir',  icon: Moon },
+  { href: '/planning',    label: 'Planning',  icon: CalendarDays },
+  { href: '/reservations',label: 'Résas',     icon: ClipboardList },
+  { href: '/stocks',      label: 'Stocks',    icon: PackageOpen },
+  { href: '/debrief',     label: 'Débrief',   icon: ClipboardCheck },
 ]
 
 const ROLE_LABELS: Record<string, string> = {
@@ -38,16 +60,32 @@ const ROLE_LABELS: Record<string, string> = {
   staff: 'Staff',
 }
 
+type PatronMode = 'travail' | 'admin'
+
+// ─── Component ────────────────────────────────────────────────
+
 export default function Nav() {
   const pathname = usePathname()
   const { profile, signOut } = useAuth()
   const { theme, toggleTheme } = useTheme()
   const [profileOpen, setProfileOpen] = useState(false)
   const [pendingCount, setPendingCount] = useState(0)
+  const [patronMode, setPatronModeState] = useState<PatronMode>('travail')
 
+  // Persist patron mode in localStorage
+  useEffect(() => {
+    const stored = localStorage.getItem('patronMode') as PatronMode | null
+    if (stored === 'travail' || stored === 'admin') setPatronModeState(stored)
+  }, [])
+
+  function setPatronMode(mode: PatronMode) {
+    setPatronModeState(mode)
+    localStorage.setItem('patronMode', mode)
+  }
+
+  // Pending availability requests badge (patron only)
   useEffect(() => {
     if (profile?.role !== 'patron') return
-
     const supabase = createClient()
 
     const fetchCount = async () => {
@@ -62,23 +100,19 @@ export default function Nav() {
 
     const channel = supabase
       .channel('availability_requests_changes')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'availability_requests' },
-        () => { fetchCount() }
-      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'availability_requests' }, fetchCount)
       .subscribe()
 
-    return () => {
-      supabase.removeChannel(channel)
-    }
+    return () => { supabase.removeChannel(channel) }
   }, [profile?.role])
 
-  const visibleItems = NAV_ITEMS.filter(
-    (item) => profile && item.roles.includes(profile.role)
-  )
-
   if (!profile) return null
+
+  // Determine which nav items to show
+  const visibleItems: NavItem[] =
+    profile.role === 'patron'
+      ? patronMode === 'travail' ? PATRON_TRAVAIL : PATRON_ADMIN
+      : STAFF_NAV
 
   const initials = profile.name
     .split(' ')
@@ -105,7 +139,7 @@ export default function Nav() {
               const active = pathname === href || pathname.startsWith(href + '/')
               return (
                 <Link
-                  key={href}
+                  key={href + label}
                   href={href}
                   className={cn(
                     'flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl transition-all duration-200',
@@ -135,14 +169,23 @@ export default function Nav() {
             })}
           </div>
 
-          {/* Avatar button */}
+          {/* Avatar button — small mode dot for patron */}
           <button
             onClick={() => setProfileOpen(true)}
-            className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-xs font-bold transition-opacity hover:opacity-80"
+            className="relative w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-xs font-bold transition-opacity hover:opacity-80"
             style={{ background: 'rgba(123,163,122,0.2)', color: 'var(--primary)' }}
             aria-label="Mon profil"
           >
             {initials}
+            {profile.role === 'patron' && (
+              <span
+                className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 flex items-center justify-center"
+                style={{
+                  borderColor: 'var(--background)',
+                  background: patronMode === 'travail' ? 'var(--primary)' : '#E8A24A',
+                }}
+              />
+            )}
           </button>
         </div>
       </nav>
@@ -200,6 +243,41 @@ export default function Nav() {
                   </span>
                 </div>
               </div>
+
+              {/* Patron mode toggle */}
+              {profile.role === 'patron' && (
+                <div className="mb-4">
+                  <p className="text-[10px] uppercase tracking-widest text-[var(--muted-foreground)] mb-2">
+                    Interface
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => { setPatronMode('travail'); setProfileOpen(false) }}
+                      className="flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold transition-all"
+                      style={
+                        patronMode === 'travail'
+                          ? { background: 'var(--primary)', color: 'var(--primary-foreground)' }
+                          : { background: 'rgba(255,240,220,0.06)', color: 'var(--muted-foreground)' }
+                      }
+                    >
+                      <Briefcase size={14} />
+                      Travail
+                    </button>
+                    <button
+                      onClick={() => { setPatronMode('admin'); setProfileOpen(false) }}
+                      className="flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold transition-all"
+                      style={
+                        patronMode === 'admin'
+                          ? { background: '#E8A24A', color: '#0B0A08' }
+                          : { background: 'rgba(255,240,220,0.06)', color: 'var(--muted-foreground)' }
+                      }
+                    >
+                      <Settings2 size={14} />
+                      Admin
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Theme toggle */}
               <button
