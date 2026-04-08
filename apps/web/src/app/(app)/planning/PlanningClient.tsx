@@ -198,10 +198,9 @@ export default function PlanningClient({
   }
 
   // ── Add schedule ──
-  async function handleAddSchedule() {
+  function handleAddSchedule() {
     if (!addSheet.staffId || !addSheet.date) return
     setAddSaving(true)
-
     const tempId = crypto.randomUUID()
     const newSchedule: Schedule = {
       id: tempId,
@@ -212,32 +211,32 @@ export default function PlanningClient({
       created_by: currentUserId,
       created_at: new Date().toISOString(),
     }
-
-    startTransition(() => updateSchedules({ type: 'add', schedule: newSchedule }))
-
-    await supabase.from('schedules').insert({
-      user_id: addSheet.staffId,
-      date: addSheet.date,
-      start_time: addSheet.startTime + ':00',
-      end_time: addSheet.endTime + ':00',
-      created_by: currentUserId,
+    startTransition(async () => {
+      updateSchedules({ type: 'add', schedule: newSchedule })
+      await supabase.from('schedules').insert({
+        user_id: addSheet.staffId,
+        date: addSheet.date,
+        start_time: addSheet.startTime + ':00',
+        end_time: addSheet.endTime + ':00',
+        created_by: currentUserId,
+      })
     })
-
     setAddSaving(false)
     setAddSheet((s) => ({ ...s, open: false }))
   }
 
   // ── Delete schedule ──
-  async function handleDeleteSchedule(scheduleId: string) {
-    startTransition(() => updateSchedules({ type: 'remove', id: scheduleId }))
-    await supabase.from('schedules').delete().eq('id', scheduleId)
+  function handleDeleteSchedule(scheduleId: string) {
+    startTransition(async () => {
+      updateSchedules({ type: 'remove', id: scheduleId })
+      await supabase.from('schedules').delete().eq('id', scheduleId)
+    })
   }
 
   // ── Add availability request ──
-  async function handleAddRequest() {
+  function handleAddRequest() {
     if (!unavailSheet.date) return
     setUnavailSaving(true)
-
     const tempId = crypto.randomUUID()
     const newRequest: AvailabilityRequest = {
       id: tempId,
@@ -247,56 +246,41 @@ export default function PlanningClient({
       status: 'pending',
       created_at: new Date().toISOString(),
     }
-
-    startTransition(() => updateRequests({ type: 'add', request: newRequest }))
-
-    await supabase.from('availability_requests').insert({
-      user_id: currentUserId,
-      date: unavailSheet.date,
-      reason: unavailSheet.reason.trim() || null,
+    startTransition(async () => {
+      updateRequests({ type: 'add', request: newRequest })
+      await supabase.from('availability_requests').insert({
+        user_id: currentUserId,
+        date: unavailSheet.date,
+        reason: unavailSheet.reason.trim() || null,
+      })
     })
-
     setUnavailSaving(false)
     setUnavailSheet((s) => ({ ...s, open: false, reason: '' }))
   }
 
   // ── Accept availability request ──
-  async function handleAcceptRequest(request: AvailabilityRequest) {
-    startTransition(() =>
-      updateRequests({ type: 'update', id: request.id, status: 'accepted' })
-    )
-
-    await Promise.all([
-      supabase
-        .from('availability_requests')
-        .update({ status: 'accepted' })
-        .eq('id', request.id),
-      supabase
-        .from('schedules')
-        .delete()
-        .eq('user_id', request.user_id)
-        .eq('date', request.date),
-    ])
-
-    // Also remove from optimistic schedules
-    const matchingSchedules = schedules.filter(
+  function handleAcceptRequest(request: AvailabilityRequest) {
+    const matchingSchedules = schedulesBase.filter(
       (s) => s.user_id === request.user_id && s.date === request.date
     )
-    for (const s of matchingSchedules) {
-      startTransition(() => updateSchedules({ type: 'remove', id: s.id }))
-    }
-
+    startTransition(async () => {
+      updateRequests({ type: 'update', id: request.id, status: 'accepted' })
+      for (const s of matchingSchedules) {
+        updateSchedules({ type: 'remove', id: s.id })
+      }
+      await Promise.all([
+        supabase.from('availability_requests').update({ status: 'accepted' }).eq('id', request.id),
+        supabase.from('schedules').delete().eq('user_id', request.user_id).eq('date', request.date),
+      ])
+    })
   }
 
   // ── Refuse availability request ──
-  async function handleRefuseRequest(requestId: string) {
-    startTransition(() =>
+  function handleRefuseRequest(requestId: string) {
+    startTransition(async () => {
       updateRequests({ type: 'update', id: requestId, status: 'refused' })
-    )
-    await supabase
-      .from('availability_requests')
-      .update({ status: 'refused' })
-      .eq('id', requestId)
+      await supabase.from('availability_requests').update({ status: 'refused' }).eq('id', requestId)
+    })
   }
 
   // ── Pending requests count ──

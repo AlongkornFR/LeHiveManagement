@@ -151,9 +151,8 @@ export default function CeSoirClient({
     return () => { supabase.removeChannel(channel) }
   }, [today]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function handleToggle(task: AnyTask, type: 'recurring' | 'one_off') {
+  function handleToggle(task: AnyTask, type: 'recurring' | 'one_off') {
     if (!profile) return
-    // Find only the current user's own completion for this task
     const existing = completions.find((c) => c.task_id === task.id && c.completed_by === profile.id)
     const optimisticCompletion: TaskCompletion = {
       id: crypto.randomUUID(), task_id: task.id, task_type: type,
@@ -161,20 +160,26 @@ export default function CeSoirClient({
       completed_at: new Date().toISOString(),
     }
     if (existing) {
-      startTransition(() => updateCompletions({ type: 'remove', completion: existing }))
-      await supabase.from('task_completions').delete().eq('task_id', task.id).eq('shift_date', today).eq('completed_by', profile.id)
+      startTransition(async () => {
+        updateCompletions({ type: 'remove', completion: existing })
+        await supabase.from('task_completions').delete().eq('task_id', task.id).eq('shift_date', today).eq('completed_by', profile.id)
+      })
     } else {
-      startTransition(() => updateCompletions({ type: 'add', completion: optimisticCompletion }))
-      await supabase.from('task_completions').insert({ task_id: task.id, task_type: type, shift_date: today, completed_by: profile.id, moment: task.moment })
+      startTransition(async () => {
+        updateCompletions({ type: 'add', completion: optimisticCompletion })
+        await supabase.from('task_completions').insert({ task_id: task.id, task_type: type, shift_date: today, completed_by: profile.id, moment: task.moment })
+      })
     }
   }
 
-  async function handleArrival(reservation: Reservation) {
+  function handleArrival(reservation: Reservation) {
     if (!profile) return
     const newStatus = reservation.status === 'arrive' ? 'attendu' : 'arrive'
     const updated = { ...reservation, status: newStatus as 'attendu' | 'arrive', arrived_by: profile.id }
-    startTransition(() => updateReservations(updated))
-    await supabase.from('reservations').update({ status: newStatus, arrived_by: profile.id }).eq('id', reservation.id)
+    startTransition(async () => {
+      updateReservations(updated)
+      await supabase.from('reservations').update({ status: newStatus, arrived_by: profile.id }).eq('id', reservation.id)
+    })
   }
 
   const completedIds = new Set(completions.map((c) => c.task_id))
