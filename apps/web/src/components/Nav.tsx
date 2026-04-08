@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import {
   CalendarDays,
   ClipboardList,
+  ClipboardCheck,
   LogOut,
   Moon,
   PackageOpen,
@@ -21,6 +22,7 @@ const NAV_ITEMS = [
   { href: '/planning', label: 'Planning', icon: CalendarDays, roles: ['patron', 'responsable', 'staff'] },
   { href: '/reservations', label: 'Résas', icon: ClipboardList, roles: ['patron', 'responsable', 'staff'] },
   { href: '/stocks', label: 'Stocks', icon: PackageOpen, roles: ['patron', 'responsable', 'staff'] },
+  { href: '/debrief', label: 'Débrief', icon: ClipboardCheck, roles: ['patron', 'responsable', 'staff'] },
   { href: '/staff', label: 'Équipe', icon: Users, roles: ['patron'] },
 ]
 
