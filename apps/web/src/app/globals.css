@@ -82,7 +82,7 @@
   }
 
   html {
-    color-scheme: dark;
+    color-scheme: dark light;
   }
 
   body {
@@ -93,6 +93,50 @@
     /* Grain texture */
     background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.025'/%3E%3C/svg%3E");
   }
+}
+
+/* Light mode */
+.light {
+  --background: #F5F0E8;
+  --foreground: #1A1512;
+  --card: rgba(255, 248, 235, 0.8);
+  --card-foreground: #1A1512;
+  --popover: #EDE8DE;
+  --popover-foreground: #1A1512;
+  --primary: #5A8A59;
+  --primary-foreground: #F5F0E8;
+  --secondary: rgba(26, 21, 18, 0.06);
+  --secondary-foreground: #1A1512;
+  --muted: rgba(26, 21, 18, 0.06);
+  --muted-foreground: rgba(26, 21, 18, 0.5);
+  --accent: rgba(90, 138, 89, 0.12);
+  --accent-foreground: #5A8A59;
+  --destructive: #C94040;
+  --border: rgba(26, 21, 18, 0.1);
+  --input: rgba(26, 21, 18, 0.08);
+  --ring: rgba(90, 138, 89, 0.4);
+}
+
+.light .glass-card {
+  background: rgba(255, 248, 235, 0.75);
+  border-color: rgba(26, 21, 18, 0.1);
+}
+
+.light .glass-card-hover:hover {
+  background: rgba(255, 248, 235, 0.92);
+  border-color: rgba(26, 21, 18, 0.15);
+}
+
+.light .ambient-orb {
+  background: radial-gradient(ellipse at center, rgba(90, 138, 89, 0.1) 0%, transparent 70%);
+}
+
+.light body {
+  color-scheme: light;
+}
+
+.light ::-webkit-scrollbar-thumb {
+  background: rgba(26, 21, 18, 0.2);
 }
 
 /* Glass card */

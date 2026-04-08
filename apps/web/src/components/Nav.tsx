@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -12,11 +12,14 @@ import {
   LogOut,
   Moon,
   PackageOpen,
+  Sun,
   Users,
   X,
 } from 'lucide-react'
 import { useAuth } from './AuthProvider'
+import { useTheme } from './ThemeProvider'
 import { cn } from '@/lib/utils'
+import { createClient } from '@/lib/supabase/client'
 
 const NAV_ITEMS = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['patron'] },
@@ -37,7 +40,38 @@ const ROLE_LABELS: Record<string, string> = {
 export default function Nav() {
   const pathname = usePathname()
   const { profile, signOut } = useAuth()
+  const { theme, toggleTheme } = useTheme()
   const [profileOpen, setProfileOpen] = useState(false)
+  const [pendingCount, setPendingCount] = useState(0)
+
+  useEffect(() => {
+    if (profile?.role !== 'patron') return
+
+    const supabase = createClient()
+
+    const fetchCount = async () => {
+      const { count } = await supabase
+        .from('availability_requests')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'pending')
+      setPendingCount(count ?? 0)
+    }
+
+    fetchCount()
+
+    const channel = supabase
+      .channel('availability_requests_changes')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'availability_requests' },
+        () => { fetchCount() }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [profile?.role])
 
   const visibleItems = NAV_ITEMS.filter(
     (item) => profile && item.roles.includes(profile.role)
@@ -57,10 +91,10 @@ export default function Nav() {
       <nav
         className="fixed bottom-0 left-0 right-0 z-50 safe-bottom"
         style={{
-          background: 'rgba(11, 10, 8, 0.85)',
+          background: 'color-mix(in srgb, var(--background) 85%, transparent)',
           backdropFilter: 'blur(20px)',
           WebkitBackdropFilter: 'blur(20px)',
-          borderTop: '1px solid rgba(255, 240, 220, 0.08)',
+          borderTop: '1px solid var(--border)',
         }}
       >
         <div className="flex items-center px-2 py-2 max-w-lg mx-auto gap-1">
@@ -76,14 +110,24 @@ export default function Nav() {
                     'flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl transition-all duration-200',
                     active
                       ? 'text-[var(--primary)]'
-                      : 'text-[rgba(250,250,248,0.4)] hover:text-[rgba(250,250,248,0.7)]'
+                      : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                   )}
                 >
-                  <Icon
-                    size={20}
-                    strokeWidth={active ? 2 : 1.5}
-                    style={active ? { filter: 'drop-shadow(0 0 6px var(--primary))' } : undefined}
-                  />
+                  <div className="relative">
+                    <Icon
+                      size={20}
+                      strokeWidth={active ? 2 : 1.5}
+                      style={active ? { filter: 'drop-shadow(0 0 6px var(--primary))' } : undefined}
+                    />
+                    {href === '/planning' && pendingCount > 0 && (
+                      <span
+                        className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-bold flex items-center justify-center leading-none"
+                        style={{ background: '#E05252', color: '#fff' }}
+                      >
+                        {pendingCount > 9 ? '9+' : pendingCount}
+                      </span>
+                    )}
+                  </div>
                   <span className="text-[10px] font-medium tracking-wide">{label}</span>
                 </Link>
               )
@@ -121,8 +165,8 @@ export default function Nav() {
               transition={{ type: 'spring', damping: 30, stiffness: 300 }}
               className="fixed bottom-0 left-0 right-0 z-50 rounded-t-2xl p-6 pb-10 max-w-lg mx-auto"
               style={{
-                background: '#141210',
-                border: '1px solid rgba(255,240,220,0.08)',
+                background: 'var(--popover)',
+                border: '1px solid var(--border)',
                 borderBottom: 'none',
               }}
             >
@@ -155,6 +199,16 @@ export default function Nav() {
                   </span>
                 </div>
               </div>
+
+              {/* Theme toggle */}
+              <button
+                onClick={toggleTheme}
+                className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-medium mb-3 transition-colors"
+                style={{ background: 'rgba(255,240,220,0.06)', color: 'var(--foreground)' }}
+              >
+                {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+                {theme === 'dark' ? 'Mode clair' : 'Mode sombre'}
+              </button>
 
               {/* Logout */}
               <button

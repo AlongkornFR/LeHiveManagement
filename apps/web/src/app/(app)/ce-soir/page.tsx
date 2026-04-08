@@ -44,13 +44,22 @@ export default async function CeSoirPage() {
     isPatron ? supabase.from('profiles').select('id, name, role').order('name') : Promise.resolve({ data: [] }),
   ])
 
+  // Filter tasks by assignment: show if unassigned (everyone) OR assigned to this user
+  // Patrons in staff mode see all tasks
+  const visibleTasks = ((tasks as Task[]) ?? []).filter(
+    (t) => isPatron || t.assigned_to.length === 0 || t.assigned_to.includes(user.id)
+  )
+  const visibleOneOffTasks = ((oneOffTasks as OneOffTask[]) ?? []).filter(
+    (t) => isPatron || t.assigned_to.length === 0 || t.assigned_to.includes(user.id)
+  )
+
   return (
     <CeSoirClient
       today={today}
       todayDay={todayDay}
       isPatron={isPatron}
-      tasks={(tasks as Task[]) ?? []}
-      oneOffTasks={(oneOffTasks as OneOffTask[]) ?? []}
+      tasks={visibleTasks}
+      oneOffTasks={visibleOneOffTasks}
       initialCompletions={(completions as TaskCompletion[]) ?? []}
       reservations={(reservations as Reservation[]) ?? []}
       messages={(messages as Message[]) ?? []}

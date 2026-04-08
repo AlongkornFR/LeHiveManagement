@@ -337,7 +337,7 @@ export default function AdminView({ today, allTasks: initialTasks, allOneOffTask
 
       {/* ── Sheet: Create / Edit task ── */}
       <Sheet open={sheetOpen} onOpenChange={(o) => { if (!o) setSheetOpen(false) }}>
-        <SheetContent side="bottom" className="rounded-t-2xl border-t border-[rgba(255,240,220,0.08)] max-h-[92dvh] overflow-y-auto" style={{ background: '#141210' }}>
+        <SheetContent side="bottom" className="rounded-t-2xl border-t border-[rgba(255,240,220,0.08)] max-h-[92dvh] overflow-y-auto" style={{ background: 'var(--popover)' }}>
           <SheetHeader className="mb-5">
             <SheetTitle className="text-left flex items-center gap-2">
               {taskType === 'recurring' ? <Repeat size={15} /> : <CalendarDays size={15} />}

@@ -514,7 +514,7 @@ export default function PlanningClient({
         <SheetContent
           side="bottom"
           className="rounded-t-2xl border-t border-[rgba(255,240,220,0.08)] max-h-[90dvh] overflow-y-auto"
-          style={{ background: '#141210' }}
+          style={{ background: 'var(--popover)' }}
         >
           <SheetHeader className="mb-5">
             <SheetTitle className="text-left">Ajouter un shift</SheetTitle>
@@ -600,7 +600,7 @@ export default function PlanningClient({
         <SheetContent
           side="bottom"
           className="rounded-t-2xl border-t border-[rgba(255,240,220,0.08)] max-h-[85dvh] overflow-y-auto"
-          style={{ background: '#141210' }}
+          style={{ background: 'var(--popover)' }}
         >
           <SheetHeader className="mb-5">
             <SheetTitle className="text-left">Demander une indisponibilité</SheetTitle>
