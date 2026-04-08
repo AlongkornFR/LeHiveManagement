@@ -18,11 +18,6 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -44,87 +39,107 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
   --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-}
+  --background: #0B0A08;
+  --foreground: #FAFAF8;
+  --card: rgba(255, 240, 220, 0.04);
+  --card-foreground: #FAFAF8;
+  --popover: #141210;
+  --popover-foreground: #FAFAF8;
+  --primary: #7BA37A;
+  --primary-foreground: #0B0A08;
+  --secondary: rgba(255, 240, 220, 0.06);
+  --secondary-foreground: #FAFAF8;
+  --muted: rgba(255, 240, 220, 0.06);
+  --muted-foreground: rgba(250, 250, 248, 0.45);
+  --accent: rgba(123, 163, 122, 0.15);
+  --accent-foreground: #7BA37A;
+  --destructive: #E05252;
+  --border: rgba(255, 240, 220, 0.08);
+  --input: rgba(255, 240, 220, 0.08);
+  --ring: rgba(123, 163, 122, 0.4);
+  --radius: 1rem;
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  /* Zone colors */
+  --zone-terrasse: #6AAF7B;
+  --zone-terrasse_wc: #7A9BA8;
+  --zone-restaurant: #C9874A;
+  --zone-bar_escaliers: #9B7AC9;
+  --zone-bar_salle: #5A8EC9;
+  --zone-bar_gaming: #6B7AC9;
+  --zone-bar_backbar: #C97A8E;
+  --zone-bar_reserve: #A89B7A;
+
+  /* Gradient */
+  --gradient-primary: #7BA37A;
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
-  body {
-    @apply bg-background text-foreground;
-  }
+
   html {
-    @apply font-sans;
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans, system-ui, sans-serif);
+    min-height: 100dvh;
+    /* Grain texture */
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.025'/%3E%3C/svg%3E");
   }
 }
+
+/* Glass card */
+.glass-card {
+  background: rgba(255, 240, 220, 0.04);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 240, 220, 0.08);
+  border-radius: var(--radius);
+}
+
+.glass-card-hover {
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.glass-card-hover:hover {
+  background: rgba(255, 240, 220, 0.07);
+  border-color: rgba(255, 240, 220, 0.12);
+}
+
+/* Ambient orb */
+.ambient-orb {
+  position: fixed;
+  top: -20vh;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 80vw;
+  height: 60vh;
+  background: radial-gradient(ellipse at center, rgba(123, 163, 122, 0.08) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Zone badge colors */
+.zone-terrasse { background: color-mix(in srgb, var(--zone-terrasse) 15%, transparent); color: var(--zone-terrasse); }
+.zone-terrasse_wc { background: color-mix(in srgb, var(--zone-terrasse_wc) 15%, transparent); color: var(--zone-terrasse_wc); }
+.zone-restaurant { background: color-mix(in srgb, var(--zone-restaurant) 15%, transparent); color: var(--zone-restaurant); }
+.zone-bar_escaliers { background: color-mix(in srgb, var(--zone-bar_escaliers) 15%, transparent); color: var(--zone-bar_escaliers); }
+.zone-bar_salle { background: color-mix(in srgb, var(--zone-bar_salle) 15%, transparent); color: var(--zone-bar_salle); }
+.zone-bar_gaming { background: color-mix(in srgb, var(--zone-bar_gaming) 15%, transparent); color: var(--zone-bar_gaming); }
+.zone-bar_backbar { background: color-mix(in srgb, var(--zone-bar_backbar) 15%, transparent); color: var(--zone-bar_backbar); }
+.zone-bar_reserve { background: color-mix(in srgb, var(--zone-bar_reserve) 15%, transparent); color: var(--zone-bar_reserve); }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255, 240, 220, 0.15); border-radius: 2px; }
+
+/* Safe area for mobile nav */
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }

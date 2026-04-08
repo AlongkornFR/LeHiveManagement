@@ -19,7 +19,9 @@
       "Bash(~/bin/supabase.exe --version)",
       "Bash(chmod +x ~/bin/supabase.exe)",
       "Bash(cmd.exe:*)",
-      "Bash(node:*)"
+      "Bash(node:*)",
+      "Bash(pnpm add:*)",
+      "Bash(pnpm build:*)"
     ]
   }
 }
