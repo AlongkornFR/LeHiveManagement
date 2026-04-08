@@ -18,6 +18,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import { useAuth } from './AuthProvider'
 import { useTheme } from './ThemeProvider'
 import { cn } from '@/lib/utils'
@@ -70,9 +71,10 @@ export default function Nav() {
   const { theme, toggleTheme } = useTheme()
   const [profileOpen, setProfileOpen] = useState(false)
   const [pendingCount, setPendingCount] = useState(0)
-  const [patronMode, setPatronModeState] = useState<PatronMode>('travail')
+  const [patronMode, setPatronModeState] = useState<PatronMode>('admin')
+  const router = useRouter()
 
-  // Persist patron mode in localStorage
+  // Persist patron mode in localStorage (default: admin)
   useEffect(() => {
     const stored = localStorage.getItem('patronMode') as PatronMode | null
     if (stored === 'travail' || stored === 'admin') setPatronModeState(stored)
@@ -81,6 +83,8 @@ export default function Nav() {
   function setPatronMode(mode: PatronMode) {
     setPatronModeState(mode)
     localStorage.setItem('patronMode', mode)
+    setProfileOpen(false)
+    router.push(mode === 'travail' ? '/ce-soir' : '/dashboard')
   }
 
   // Pending availability requests badge (patron only)
@@ -252,7 +256,7 @@ export default function Nav() {
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <button
-                      onClick={() => { setPatronMode('travail'); setProfileOpen(false) }}
+                      onClick={() => setPatronMode('travail')}
                       className="flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold transition-all"
                       style={
                         patronMode === 'travail'
@@ -264,7 +268,7 @@ export default function Nav() {
                       Travail
                     </button>
                     <button
-                      onClick={() => { setPatronMode('admin'); setProfileOpen(false) }}
+                      onClick={() => setPatronMode('admin')}
                       className="flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold transition-all"
                       style={
                         patronMode === 'admin'
