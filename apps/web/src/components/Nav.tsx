@@ -27,7 +27,8 @@ const NAV_ITEMS = [
   { href: '/planning', label: 'Planning', icon: CalendarDays, roles: ['patron', 'responsable', 'staff'] },
   { href: '/reservations', label: 'Résas', icon: ClipboardList, roles: ['patron', 'responsable', 'staff'] },
   { href: '/stocks', label: 'Stocks', icon: PackageOpen, roles: ['patron', 'responsable', 'staff'] },
-  { href: '/debrief', label: 'Débrief', icon: ClipboardCheck, roles: ['patron', 'responsable', 'staff'] },
+  { href: '/debriefs', label: 'Bilans', icon: ClipboardCheck, roles: ['patron'] },
+  { href: '/debrief', label: 'Débrief', icon: ClipboardCheck, roles: ['responsable', 'staff'] },
   { href: '/staff', label: 'Équipe', icon: Users, roles: ['patron'] },
 ]
 

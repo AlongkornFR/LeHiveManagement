@@ -25,6 +25,9 @@ export default async function DebriefPage() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
+  const { data: profile } = await supabase.from('profiles').select('role').eq('id', user.id).single()
+  if (profile?.role === 'patron') redirect('/debriefs')
+
   const today = new Date().toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' })
 
   const { data: existing } = await supabase
