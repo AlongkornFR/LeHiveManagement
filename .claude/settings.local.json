@@ -21,7 +21,9 @@
       "Bash(cmd.exe:*)",
       "Bash(node:*)",
       "Bash(pnpm add:*)",
-      "Bash(pnpm build:*)"
+      "Bash(pnpm build:*)",
+      "WebFetch(domain:github.com)",
+      "Bash(pnpm dlx:*)"
     ]
   }
 }
