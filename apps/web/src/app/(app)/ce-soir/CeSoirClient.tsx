@@ -19,6 +19,8 @@ function getMinutesOverdue(dateStr: string, timeStr: string): number {
   return Math.floor((Date.now() - scheduled.getTime()) / 60000)
 }
 
+const FRENCH_DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']
+
 type Props = {
   today: string
   todayDay: string
@@ -39,11 +41,11 @@ export default function CeSoirClient({
   today,
   todayDay,
   isPatron,
-  tasks,
-  oneOffTasks,
+  tasks: initialTasks,
+  oneOffTasks: initialOneOffTasks,
   initialCompletions,
   reservations: initialReservations,
-  messages,
+  messages: initialMessages,
   events,
   schedule,
   allTasks,
@@ -55,35 +57,104 @@ export default function CeSoirClient({
   const [, startTransition] = useTransition()
   const [mode, setMode] = useState<'staff' | 'admin'>('staff')
 
+  // ── Real state — updated live by Supabase Realtime ──
+  const [tasks, setTasks] = useState<Task[]>(initialTasks)
+  const [oneOffTasks, setOneOffTasks] = useState<OneOffTask[]>(initialOneOffTasks)
+  const [completionsBase, setCompletionsBase] = useState<TaskCompletion[]>(initialCompletions)
+  const [reservationsBase, setReservationsBase] = useState<Reservation[]>(initialReservations)
+  const [messages, setMessages] = useState<Message[]>(initialMessages)
+
+  // ── Optimistic layers — instant feedback for the current user's actions ──
   const [completions, updateCompletions] = useOptimistic(
-    initialCompletions,
+    completionsBase,
     (state: TaskCompletion[], action: { type: 'add' | 'remove'; completion: TaskCompletion }) => {
-      if (action.type === 'add') return [...state, action.completion]
-      return state.filter((c) => c.task_id !== action.completion.task_id)
+      if (action.type === 'add') {
+        // Guard against double-add (realtime may also fire for own action)
+        if (state.some((c) => c.task_id === action.completion.task_id && c.completed_by === action.completion.completed_by)) return state
+        return [...state, action.completion]
+      }
+      return state.filter(
+        (c) => !(c.task_id === action.completion.task_id && c.completed_by === action.completion.completed_by)
+      )
     }
   )
 
   const [reservations, updateReservations] = useOptimistic(
-    initialReservations,
+    reservationsBase,
     (state: Reservation[], updated: Reservation) =>
       state.map((r) => (r.id === updated.id ? updated : r))
   )
 
+  // ── Realtime subscriptions ──
   useEffect(() => {
+    const todayDayFromDate = FRENCH_DAYS[new Date(today + 'T12:00:00').getDay()]
+
     const channel = supabase
       .channel('ce-soir-realtime')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'task_completions', filter: `shift_date=eq.${today}` }, () => window.location.reload())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'reservations', filter: `date=eq.${today}` }, () => window.location.reload())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `date=eq.${today}` }, () => window.location.reload())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, () => window.location.reload())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'one_off_tasks' }, () => window.location.reload())
+
+      // ── task_completions ──
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'task_completions', filter: `shift_date=eq.${today}` }, (payload) => {
+        const c = payload.new as TaskCompletion
+        setCompletionsBase((prev) => prev.some((x) => x.id === c.id) ? prev : [...prev, c])
+      })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'task_completions', filter: `shift_date=eq.${today}` }, (payload) => {
+        const old = payload.old as { id: string }
+        setCompletionsBase((prev) => prev.filter((c) => c.id !== old.id))
+      })
+
+      // ── reservations ──
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'reservations', filter: `date=eq.${today}` }, (payload) => {
+        const r = payload.new as Reservation
+        setReservationsBase((prev) => prev.some((x) => x.id === r.id) ? prev : [...prev, r])
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'reservations', filter: `date=eq.${today}` }, (payload) => {
+        const r = payload.new as Reservation
+        setReservationsBase((prev) => prev.map((x) => x.id === r.id ? r : x))
+      })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'reservations', filter: `date=eq.${today}` }, (payload) => {
+        const old = payload.old as { id: string }
+        setReservationsBase((prev) => prev.filter((r) => r.id !== old.id))
+      })
+
+      // ── messages ──
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `date=eq.${today}` }, (payload) => {
+        const m = payload.new as Message
+        setMessages((prev) => prev.some((x) => x.id === m.id) ? prev : [m, ...prev])
+      })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages', filter: `date=eq.${today}` }, (payload) => {
+        const old = payload.old as { id: string }
+        setMessages((prev) => prev.filter((m) => m.id !== old.id))
+      })
+
+      // ── tasks (re-fetch on change — server-side filtering is complex) ──
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, async () => {
+        const { data } = await supabase.from('tasks').select('*').contains('days', [todayDayFromDate]).order('priority')
+        if (data) {
+          const userId = profile?.id ?? ''
+          setTasks((data as Task[]).filter(
+            (t) => isPatron || t.assigned_to.length === 0 || t.assigned_to.includes(userId)
+          ))
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'one_off_tasks' }, async () => {
+        const { data } = await supabase.from('one_off_tasks').select('*').eq('date', today).order('priority')
+        if (data) {
+          const userId = profile?.id ?? ''
+          setOneOffTasks((data as OneOffTask[]).filter(
+            (t) => isPatron || t.assigned_to.length === 0 || t.assigned_to.includes(userId)
+          ))
+        }
+      })
+
       .subscribe()
+
     return () => { supabase.removeChannel(channel) }
   }, [today]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleToggle(task: AnyTask, type: 'recurring' | 'one_off') {
     if (!profile) return
-    const existing = completions.find((c) => c.task_id === task.id)
+    // Find only the current user's own completion for this task
+    const existing = completions.find((c) => c.task_id === task.id && c.completed_by === profile.id)
     const optimisticCompletion: TaskCompletion = {
       id: crypto.randomUUID(), task_id: task.id, task_type: type,
       shift_date: today, completed_by: profile.id, moment: task.moment,
@@ -135,7 +206,6 @@ export default function CeSoirClient({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {/* Patron mode toggle */}
               {isPatron && (
                 <div className="flex items-center gap-1 p-1 rounded-xl bg-[rgba(255,240,220,0.04)] border border-[rgba(255,240,220,0.06)]">
                   <button
@@ -238,7 +308,7 @@ export default function CeSoirClient({
                     const isLate = overdue >= 15
                     const isVeryLate = overdue >= 30
                     return (
-                      <motion.button key={r.id} whileTap={{ scale: 0.98 }} onClick={() => handleArrival(r)} className="w-full text-left">
+                      <motion.button key={r.id} layout whileTap={{ scale: 0.98 }} onClick={() => handleArrival(r)} className="w-full text-left">
                         <div className="glass-card glass-card-hover px-4 py-3 flex items-center justify-between gap-3 transition-all duration-200"
                           style={r.status === 'arrive' ? { borderColor: 'rgba(123,163,122,0.3)' } : isVeryLate ? { borderColor: 'rgba(224,82,82,0.4)' } : isLate ? { borderColor: 'rgba(251,191,36,0.3)' } : undefined}
                         >
